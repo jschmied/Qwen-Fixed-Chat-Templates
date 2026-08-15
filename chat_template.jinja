@@ -75,9 +75,20 @@
         {%- set resolved_reasoning_effort = 'medium' %}
     {%- endif %}
     {%- if resolved_reasoning_effort == 'xhigh' %}
-        {#- FIX: the upstream xhigh instruction has NO terminating condition. The final
-             sentence gives it one, which is the actual defect behind the empty-content case. #}
-        {%- set reasoning_instructions = 'Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer. Conclude your reasoning and produce the final answer well before the response limit; always emit the final answer, even if your analysis is incomplete.' %}
+        {#- FIX (WEAK -- read this before relying on it): the upstream xhigh instruction has no
+             terminating condition, so nothing tells the model to stop reasoning. The appended
+             sentence gives it one, but this is a NUDGE, NOT A MECHANISM: the model cannot
+             observe its own token count or max_tokens, so it is being asked to respect a limit
+             it cannot see. A template can only render prompts; it cannot enforce a budget.
+             THE REAL FIX is engine-side: vLLM 0.27+ accepts `thinking_token_budget` as a
+             top-level request field and forces the </think> tokens at exhaustion via logit
+             masking (v1/sample/thinking_budget_state.py). Measured at xhigh on one coding task:
+             no budget -> 0 chars of content; budget 1500 -> 18512 chars. Use that where it
+             exists; this sentence is the fallback for engines that lack it.
+             Deliberately does NOT say "even if your analysis is incomplete" -- that invites
+             premature conclusion at the setting chosen for quality, and the effect of this
+             wording on xhigh answer quality has NOT been measured. #}
+        {%- set reasoning_instructions = 'Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer. Conclude your reasoning and produce the final answer well before the response limit.' %}
     {%- elif resolved_reasoning_effort == 'low' %}
         {%- set reasoning_instructions = 'Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.' %}
     {%- endif %}

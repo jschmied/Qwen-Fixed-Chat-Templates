@@ -113,8 +113,12 @@ server.
 The upstream `xhigh` instruction asks the model to "consider plausible alternatives" with **no
 stopping criterion**. We append one:
 
-> *Conclude your reasoning and produce the final answer well before the response limit; always
-> emit the final answer, even if your analysis is incomplete.*
+> *Conclude your reasoning and produce the final answer well before the response limit.*
+
+An earlier revision also said *"always emit the final answer, even if your analysis is
+incomplete."* That was removed: it invites premature conclusion at the setting people choose
+precisely **for** quality, and its effect on `xhigh` answer quality was never measured. Adding an
+unmeasured instruction to the quality-max setting is the wrong trade.
 
 This costs nothing, but be clear about what it is: **a nudge, not a mechanism.** The model has no
 reliable knowledge of how many tokens it has emitted or what `max_tokens` is, so the instruction
@@ -189,6 +193,16 @@ python3 test_template.py chat_template.jinja
 
 18 assertions covering all six fixes plus regressions (dict tool arguments, leading system
 message merging, the XML tool contract, and the `<think>` generation prompt). All pass.
+
+## Known limitations
+
+- **Fix 3 is a nudge, not a mechanism** (see above). A template renders prompts; it cannot
+  enforce a token budget. Where the engine supports `thinking_token_budget`, use that instead.
+- **The effect of fix 3's wording on `xhigh` answer quality is unmeasured.** It is a one-sentence
+  addition to the vendor instruction. It should be A/B'd on a reasoning benchmark before anyone
+  relies on `xhigh` + this template for quality-critical work.
+- Fixes 1, 2 and 4-6 are behavioural and covered by tests. Fix 3 is the only one whose *effect*
+  rests on the model's cooperation.
 
 ## Scope
 
