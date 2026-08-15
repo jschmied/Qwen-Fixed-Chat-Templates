@@ -1,0 +1,17 @@
+Qwen3.8 Fixed Chat Template
+Copyright 2026 Jürgen Schmied
+
+This product includes software developed by:
+
+  - The Qwen team (Alibaba) — the original Qwen3.8 chat template.
+    https://huggingface.co/Qwen/Qwen3.8-27B                      (Apache-2.0)
+
+  - Unsloth AI — the redistributed template used as the direct base here, including
+    their fixes for the developer role, merged system messages and tool calling.
+    https://huggingface.co/unsloth/Qwen3.8-27B-NVFP4             (Apache-2.0)
+
+Prior art that independently identified several of the same defects, and which informed
+this work without being copied from:
+
+  - froggeric/Qwen-Fixed-Chat-Templates
+    https://huggingface.co/froggeric/Qwen-Fixed-Chat-Templates   (Apache-2.0)
