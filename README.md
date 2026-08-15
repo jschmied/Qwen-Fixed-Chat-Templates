@@ -116,9 +116,32 @@ stopping criterion**. We append one:
 > *Conclude your reasoning and produce the final answer well before the response limit; always
 > emit the final answer, even if your analysis is incomplete.*
 
-This costs nothing and addresses the actual defect. It does not make `xhigh` safe as a default —
-`max_tokens` still truncates *inside* `<think>`, yielding empty `content` rather than a partial
-answer — which is why the default also changed.
+This costs nothing, but be clear about what it is: **a nudge, not a mechanism.** The model has no
+reliable knowledge of how many tokens it has emitted or what `max_tokens` is, so the instruction
+asks it to respect a limit it cannot observe. `xhigh` running to 26,000 tokens shows how little
+that class of instruction is worth on its own. It does not make `xhigh` safe as a default, which
+is why the default changed too.
+
+**If your engine supports it, use a real budget instead.** vLLM 0.27+ exposes
+`thinking_token_budget` as a top-level request field. It is enforced by the *sampler*
+(`v1/sample/thinking_budget_state.py`): it counts tokens since `<think>` opened and, at
+exhaustion, masks and bumps the logits to force the `</think>` tokens — so the model concludes
+and writes the answer, rather than being cut off mid-thought. Measured on the same Go task, at
+`xhigh`:
+
+| | no budget | `thinking_token_budget: 1500` |
+|---|---|---|
+| reasoning | 97,708 chars | 5,562 chars (budget respected) |
+| **content** | **0 chars** | **18,512 chars** of working Go |
+
+```json
+{"model": "...", "thinking_token_budget": 1500, "messages": [...]}
+```
+
+This is strictly better than the prompt nudge and better than lowering the effort level, because
+it bounds reasoning *without* changing how the model reasons. Requires `--reasoning-parser qwen3`
+so the engine knows the delimiters. Where it is unavailable (llama.cpp, MLX, older vLLM), the
+`medium` default plus the terminating sentence are what you have.
 
 ### 4. Tool arguments may be a JSON string
 
