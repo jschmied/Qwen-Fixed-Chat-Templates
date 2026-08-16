@@ -67,8 +67,14 @@
          (none|minimal|low|medium|high|xhigh|max), monotonically. Unknown values resolve to
          medium -- NEVER upward to xhigh, which would give a client asking for 'minimal' the
          most expensive setting. Upstream raises here, which 400s on values vLLM calls valid. #}
-    {%- if _effort_raw in ('high', 'xhigh', 'max') %}
+    {%- if _effort_raw in ('xhigh', 'max') %}
         {%- set resolved_reasoning_effort = 'xhigh' %}
+    {#- FIX: 'high' is its own level, not an alias for xhigh. Collapsing it upward gave a
+         client asking for high the setting with the unbounded failure mode -- the same
+         error this template rejects in the downward direction for 'minimal'. The ladder
+         is now monotonic AND distinct: low < medium < high < xhigh. #}
+    {%- elif _effort_raw == 'high' %}
+        {%- set resolved_reasoning_effort = 'high' %}
     {%- elif _effort_raw in ('minimal', 'low') %}
         {%- set resolved_reasoning_effort = 'low' %}
     {%- else %}
@@ -88,7 +94,16 @@
              Deliberately does NOT say "even if your analysis is incomplete" -- that invites
              premature conclusion at the setting chosen for quality, and the effect of this
              wording on xhigh answer quality has NOT been measured. #}
-        {%- set reasoning_instructions = 'Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer. Conclude your reasoning and produce the final answer well before the response limit.' %}
+        {#- Verbosity control: the failure mode at xhigh is not thinking too hard, it is
+             restating and re-deriving the same ground. "Depth means coverage, not length"
+             targets that directly, and is cheaper than lowering the effort level. Still a
+             nudge -- pair with thinking_token_budget where the engine supports it. #}
+        {%- set reasoning_instructions = 'Reasoning effort is set to xhigh. Reason thoroughly: validate key assumptions, weigh plausible alternatives, and prioritize correctness. Keep each step concise -- depth means covering what matters, not restating or re-deriving it. Conclude your reasoning and produce the final answer well before the response limit.' %}
+    {%- elif resolved_reasoning_effort == 'high' %}
+        {#- Sits between medium (no injection) and xhigh. Asks for verification of the parts
+             that can change the answer, and ties reasoning length to task difficulty, so it
+             does not inherit xhigh's open-ended "think carefully about everything". #}
+        {%- set reasoning_instructions = 'Reasoning effort is set to high. Work through the task carefully: check the assumptions and edge cases that could change the answer, and verify whatever you are least certain of. Keep the reasoning proportionate to the difficulty of the task, and give the final answer as soon as it is settled.' %}
     {%- elif resolved_reasoning_effort == 'low' %}
         {%- set reasoning_instructions = 'Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.' %}
     {%- endif %}

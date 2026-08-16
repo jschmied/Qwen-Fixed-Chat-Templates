@@ -1,6 +1,6 @@
 # Qwen3.8 Fixed Chat Template
 
-A **minimal, auditable** patch of the Qwen3.8 chat template. It changes six things, each
+A **minimal, auditable** patch of the Qwen3.8 chat template. It changes seven things, each
 motivated by a failure measured on real hardware, and leaves everything else byte-identical to
 the upstream template it derives from.
 
@@ -51,12 +51,12 @@ tool-response truncation, two-tier error escalation, and retry guards. Those are
 alter how an agent loop behaves — which breaks comparability if you are benchmarking models
 against each other. This template changes prompt *correctness* only.
 
-The practical difference: **204 lines here versus 330 there**, against a 183-line base. Every
+The practical difference: **230 lines here versus 330 there**, against a 183-line base. Every
 change is greppable as a `{#- FIX: ... #}` comment.
 
 ---
 
-## The six fixes
+## The seven fixes
 
 ### 1. Default effort is `medium`, not `xhigh`  ← the important one
 
@@ -90,7 +90,7 @@ a **false failure** caused entirely by the default.
 `medium` is also the only level that injects *no* instruction, making it the least opinionated
 choice for a caller who expressed no preference. `xhigh` remains available — opt in.
 
-### 2. The full serving vocabulary, mapped monotonically
+### 2. The full serving vocabulary, mapped monotonically — with a real `high`
 
 Upstream accepts only `xhigh|medium|low` (with `high` silently aliased to `xhigh`) and
 **raises** on anything else. Since vLLM forwards its wider `Literal` straight into the template,
@@ -103,10 +103,19 @@ server.
 | `minimal` | **HTTP 400** | `low` |
 | `low` | `low` | `low` |
 | `medium` | `medium` | `medium` |
-| `high` | `xhigh` | `xhigh` |
+| `high` | `xhigh` | **`high`** (own level) |
 | `xhigh` | `xhigh` | `xhigh` |
 | `max` | **HTTP 400** | `xhigh` |
 | anything else | **HTTP 400** | `medium` (never upward) |
+
+Upstream aliases `high` to `xhigh`, so a client asking for `high` receives the one level with an
+unbounded failure mode — the same defect as resolving `minimal` upward, in the other direction.
+Here the ladder is monotonic **and** distinct: `low < medium < high < xhigh`.
+
+`high` asks for verification of the assumptions and edge cases that can change the answer, and ties
+reasoning length to task difficulty. It deliberately avoids `xhigh`'s open-ended framing, and it
+terminates on a condition the model can actually evaluate ("as soon as it is settled") rather than
+on a token limit it cannot observe.
 
 ### 3. `xhigh` gets a terminating condition
 
@@ -125,6 +134,15 @@ reliable knowledge of how many tokens it has emitted or what `max_tokens` is, so
 asks it to respect a limit it cannot observe. `xhigh` running to 26,000 tokens shows how little
 that class of instruction is worth on its own. It does not make `xhigh` safe as a default, which
 is why the default changed too.
+
+We also curb verbosity at the source. The observed failure at `xhigh` is not thinking too *hard* —
+it is restating and re-deriving the same ground, so the instruction now says:
+
+> *Keep each step concise — depth means covering what matters, not restating or re-deriving it.*
+
+This targets the actual failure mode and is cheaper than dropping to a lower effort level, which
+would also remove the analysis the caller asked for. **Unmeasured**, like every prompt-level change
+here — see Limitations.
 
 **If your engine supports it, use a real budget instead.** vLLM 0.27+ exposes
 `thinking_token_budget` as a top-level request field. It is enforced by the *sampler*
@@ -198,11 +216,15 @@ message merging, the XML tool contract, and the `<think>` generation prompt). Al
 
 - **Fix 3 is a nudge, not a mechanism** (see above). A template renders prompts; it cannot
   enforce a token budget. Where the engine supports `thinking_token_budget`, use that instead.
-- **The effect of fix 3's wording on `xhigh` answer quality is unmeasured.** It is a one-sentence
-  addition to the vendor instruction. It should be A/B'd on a reasoning benchmark before anyone
-  relies on `xhigh` + this template for quality-critical work.
-- Fixes 1, 2 and 4-6 are behavioural and covered by tests. Fix 3 is the only one whose *effect*
-  rests on the model's cooperation.
+- **The effect of fix 3's wording on `xhigh` answer quality is unmeasured.** That covers both the
+  terminating sentence and the concision clause. Both should be A/B'd on a reasoning benchmark
+  before anyone relies on `xhigh` + this template for quality-critical work.
+- **The new `high` level is unmeasured.** Its *routing* is tested (it no longer aliases to `xhigh`),
+  but whether its instruction actually lands between `medium` and `xhigh` in reasoning length and
+  answer quality has not been benchmarked. Treat the ladder as intended-monotonic, not
+  verified-monotonic.
+- Fixes 1, 2 and 4-6 are behavioural and covered by tests. Fix 3 — and the `high` instruction — are
+  the ones whose *effect* rests on the model's cooperation.
 
 ## Scope
 

@@ -27,6 +27,7 @@ def render(**kw):
     return t.render(add_generation_prompt=True, **kw)
 
 XH = "Reasoning effort is set to xhigh"
+HI = "Reasoning effort is set to high"
 LO = "Reasoning effort is set to low"
 
 # FIX 1 — default is medium (no instruction injected)
@@ -38,9 +39,28 @@ check("minimal -> low  (NOT xhigh)",  LO in render(messages=U, reasoning_effort=
 check("low     -> low",               LO in render(messages=U, reasoning_effort="low"))
 check("medium  -> no instruction",    XH not in render(messages=U, reasoning_effort="medium")
                                       and LO not in render(messages=U, reasoning_effort="medium"))
-check("high    -> xhigh",             XH in render(messages=U, reasoning_effort="high"))
+check("high    -> high (own level, NOT xhigh)",
+      HI in render(messages=U, reasoning_effort="high")
+      and XH not in render(messages=U, reasoning_effort="high"))
 check("xhigh   -> xhigh",             XH in render(messages=U, reasoning_effort="xhigh"))
 check("max     -> xhigh",             XH in render(messages=U, reasoning_effort="max"))
+
+# The ladder must be monotonic AND distinct: low < medium < high < xhigh.
+# 'medium' injects nothing, so a bare substring test would match it against everything.
+levels = {e: render(messages=U, reasoning_effort=e) for e in ("low", "medium", "high", "xhigh")}
+check("four distinct rendered levels", len(set(levels.values())) == 4)
+check("medium alone injects no instruction",
+      not any(s in levels["medium"] for s in (LO, HI, XH)))
+
+# FIX 8 — high carries a termination cue without xhigh's open-endedness
+check("high instruction ties length to difficulty",
+      "proportionate to the difficulty" in levels["high"])
+check("high instruction has a stop condition",
+      "as soon as it is settled" in levels["high"])
+
+# FIX 9 — xhigh curbs verbosity (restating/re-deriving is the observed failure mode)
+check("xhigh instruction curbs verbosity",
+      "not restating or re-deriving" in levels["xhigh"])
 
 # 'none' disables thinking entirely
 r = render(messages=U, reasoning_effort="none")
